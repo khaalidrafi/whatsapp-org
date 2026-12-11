@@ -259,7 +259,8 @@ answer without a data key passes through as-is.  Applied to BOTH the
 stub and the live path, so the seam stays honest."
   (let ((code (cdr (assq 'code res)))
         (data (cdr (assq 'data res))))
-    (when (and (numberp code) (not (zerop code)))
+    ;; wuzapi codes are HTTP-style: 2xx is success (401 signals).
+    (when (and (numberp code) (not (<= 200 code 299)))
       (signal 'whatsapp-org-rpc-error
               (list (format "%s: wuzapi code %s" method code))))
     (if (assq 'data res) data res)))

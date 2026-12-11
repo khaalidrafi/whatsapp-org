@@ -82,6 +82,7 @@
 (ert-deftest whatsapp-org-tests-list-preview-grammar ()
   "Preview = relative time + arrow + one line of plain text or kind word."
   (whatsapp-org-tests--with-fresh-list
+    (whatsapp-org)
     (with-current-buffer whatsapp-org-buffer-name
       (goto-char (point-min))
       ;; incoming text chat
@@ -122,7 +123,9 @@ message, inactive timestamps, MSG-ID/AUTHOR drawers."
                "^\\*\\* \\[....-..-.. ... ..:..\\] them :unread:$" nil t))
       (should (re-search-forward
                "^\\*\\* \\[....-..-.. ... ..:..\\] me :out:$" nil t))
-      ;; per-message drawers (section 4, rule 4)
+      ;; per-message drawers (section 4, rule 4) -- back to the top:
+      ;; the previous searches left point past m1's drawer
+      (goto-char (point-min))
       (should (re-search-forward "^   :MSG-ID:  m1$" nil t))
       (should (re-search-forward "^   :MSG-ID:  m2$" nil t)))))
 
@@ -289,7 +292,7 @@ and advances the read marker."
       (let ((before (point-max)))
         (whatsapp-org--handle-notification
          'Message
-         '((data . ((chat_jid . "8801@s.whatsapp.net")
+         `((data . ((chat_jid . "8801@s.whatsapp.net")
                     (sender_jid . "8801@s.whatsapp.net")
                     (message_id . "LIVE1")
                     (timestamp . ,(truncate (float-time)))
@@ -311,7 +314,7 @@ and advances the read marker."
       (let ((before (point-max)))
         (whatsapp-org--handle-notification
          'Message
-         '((data . ((chat_jid . "999@s.whatsapp.net")
+         `((data . ((chat_jid . "999@s.whatsapp.net")
                     (message_id . "OTHER")
                     (text_content . "not this chat")))))
         (should (equal (point-max) before))))))
