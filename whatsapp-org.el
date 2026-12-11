@@ -300,6 +300,10 @@ live process.  A JSON-RPC error object signals
 
 ;;;; Session
 
+(defvar whatsapp-org--self-jid nil
+  "The account's own JID, cached from the session connect answer.  It
+feeds the :out: classification of chats and messages.")
+
 (defun whatsapp-org-start ()
   "Spawn the wuzapi daemon and connect the session.
 Subscribes to Message events; an unpaired datadir gets its QR
@@ -387,8 +391,8 @@ notification rendered by `whatsapp-org--handle-notification'."
 ;; a unix float; :out is boolean; :type-word is the section 3 rule 4
 ;; kind word for media (photo/sticker/file/voice) or nil for text.
 
-(defvar whatsapp-org--self-jid nil
-  "The account's own JID, cached from the session connect answer.")
+;; The account's own JID lives in `whatsapp-org--self-jid', declared
+;; with the session section above.
 
 (defun whatsapp-org--kind-of (jid)
   "Map a chat JID to the section 4 :KIND: vocabulary."
