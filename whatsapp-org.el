@@ -1032,7 +1032,7 @@ counting as unread (section 4, rule 6)."
                            (equal (buffer-local-value
                                    'whatsapp-org--view-chat-id b)
                                   chat-jid)))
-                    (buffer-list))))
+                    (buffer-list)))))
     (when buf
       (let* ((name-fn (lambda (jid)
                         (if (string-empty-p jid)
@@ -1052,7 +1052,7 @@ counting as unread (section 4, rule 6)."
                         "   :END:\n")
                 (insert (cdr lines) "\n"))
               (whatsapp-org--mark-read chat-jid
-                                       (plist-get msg :time))))))))))
+                                       (plist-get msg :time)))))))))
 
 ;;;; Leader-key entry points (the khalidmacs kit binds these itself)
 
