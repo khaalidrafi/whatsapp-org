@@ -529,6 +529,15 @@ preview, never break a render (standard section 1)."
 
 ;;;; The chat list (standard section 3)
 
+;; The read-marker state is declared here, before both of its
+;; readers (the list's --unread and the view's --unread-id): the
+;; read-markers section further down only defines the accessors.
+(defvar whatsapp-org--read-state nil
+  "Alist of (CHAT-ID . UNIX-SECONDS) last seen by the user.")
+
+(defvar whatsapp-org--read-state-loaded nil
+  "Non-nil once the markers were read from disk this session.")
+
 (defvar whatsapp-org-mode-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "RET") #'whatsapp-org-open-chat)
@@ -733,12 +742,8 @@ UNREAD is the rendered unread count for its tag pair."
 ;; The conversations endpoint carries no unread model, so -- exactly
 ;; like lark-org -- this package keeps its own: a per-chat last-seen
 ;; unix time, stamped when a view renders, persisted between sessions.
-
-(defvar whatsapp-org--read-state nil
-  "Alist of (CHAT-ID . UNIX-SECONDS) last seen by the user.")
-
-(defvar whatsapp-org--read-state-loaded nil
-  "Non-nil once the markers were read from disk this session.")
+;; The state variables themselves are declared with the chat list
+;; section above (their first readers live there).
 
 (defun whatsapp-org--read-state-ensure ()
   "Load the read markers once; a missing file reads as none."
