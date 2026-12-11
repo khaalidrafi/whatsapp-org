@@ -76,6 +76,7 @@
 (require 'json)
 (require 'cl-lib)
 (require 'subr-x)
+(require 'parse-time)
 (require 'org)
 
 ;;;; Faces (standard section 6: role parity, package prefix)
