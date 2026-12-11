@@ -92,6 +92,8 @@
       (should (re-search-forward
                "^\\*\\* khalidmacs hq :group:\n[a-z0-9]+  \\^ on it" nil t))
       ;; a media message renders the kind word, never raw markup
+      ;; (Abbu renders BEFORE hq -- back to the top first)
+      (goto-char (point-min))
       (should (re-search-forward
                "^\\*\\* Abbu :unread:1:\n[a-z0-9]+  v photo$" nil t)))))
 
