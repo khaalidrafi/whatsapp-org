@@ -85,14 +85,15 @@
     (whatsapp-org)
     (with-current-buffer whatsapp-org-buffer-name
       (goto-char (point-min))
-      ;; incoming text chat
+      ;; incoming text chat (its :unread:1: pair comes first, section 5)
       (should (re-search-forward
-               "^\\*\\* Amma\n[a-z0-9]+  v call me tonight$" nil t))
+               "^\\*\\* Amma :unread:1:\n[a-z0-9]+  v call me tonight$" nil t))
       ;; outgoing chat uses the up arrow (two spaces, like every preview)
       (should (re-search-forward
                "^\\*\\* khalidmacs hq :group:\n[a-z0-9]+  \\^ on it" nil t))
       ;; a media message renders the kind word, never raw markup
-      (should (re-search-forward "^\\*\\* Abbu\n[a-z0-9]+  v photo$" nil t)))))
+      (should (re-search-forward
+               "^\\*\\* Abbu :unread:1:\n[a-z0-9]+  v photo$" nil t)))))
 
 (ert-deftest whatsapp-org-tests-list-unread-tag-pair ()
   "Unread chats render the :unread:N: tag pair (section 5)."
@@ -179,7 +180,8 @@ the backend message id (section 4, rule 8)."
         (should-not (search-forward ":draft:" nil t))
         (should (re-search-forward
                  "^\\*\\* \\[....-..-.. ... ..:..\\] me :out:$" nil t))
-        (should (re-search-forward "^   :MSG-ID:  SENTPACKET1$" nil t))))))
+        ;; org-set-property aligns its own padding -- match loosely
+        (should (re-search-forward "^   :MSG-ID: +SENTPACKET1$" nil t))))))
 
 (ert-deftest whatsapp-org-tests-failed-send-retags-err ()
   "A failed send retags :draft: to :err: and re-signals -- the write
