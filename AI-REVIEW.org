@@ -1,0 +1,23 @@
+#+title: AI-REVIEW — whatsapp-org
+
+* 2026-12-11 — the architecture call (Task F)
+
+- Backend weighed: xenodium/wasabi (wuzapi/whatsmeow daemon,
+  JSON-RPC over stdio) vs the purple line (libpurple/elim daemon +
+  purple-gowhatsapp plugin, the emacs-purple shape).  Chose wuzapi:
+  the only Emacs libpurple front-ends are dead (elim 2017, epurple
+  2021), there is no history API to render a section 4 view from,
+  libpurple+glib+pixbuf has no Android packaging path, and
+  purple-gowhatsapp itself runs whatsmeow underneath anyway.  See
+  README * Backend architecture for the full table.
+- What a human should look at:
+  - The wuzapi method/field mapping in the adapters
+    (`chat.conversations', `chat.messages', `chat.send.text'):
+    spelled from wuzapi's API.md at 2026-12-11; field names accept
+    both snake_case and Go caps, but the FIRST live pairing may
+    still surprise — measure before trusting a render.
+  - The ban-risk disclaimer in the README (whatsapp does not
+    sanction unofficial clients; whatsmeow clients see occasional
+    mass-logout waves).
+  - Gate note: no Emacs in the seat's sandbox -- CI gates this
+    push (`make compile' + `make test' run there on emacs).

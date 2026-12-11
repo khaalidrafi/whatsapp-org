@@ -1,0 +1,86 @@
+#+title: whatsapp-org — WhatsApp chats as Org buffers
+#+subtitle: ORG-CHAT-STANDARD v1.1 conforming (wuzapi backend)
+
+* What this is
+
+WhatsApp Messenger inside Emacs, rendered as Org buffers — the same
+UI kit as =telega-org= and =lark-org=:
+
+- =*WhatsApp Org*= — the chat list: level-1 groups, level-2 chats,
+  two lines per chat (heading + preview), =:unread:N:= tag pairs.
+- =*WhatsApp Org: <chat>*= — one conversation: inactive timestamps,
+  per-message headings, =:PROPERTIES:= drawers, =:out:=/=:draft:=
+  grammar, =C-c C-c= to send.
+
+* Backend architecture: wasabi's line, not purple's
+
+Two candidate backends were weighed ([[https://github.com/xenodium/wasabi][xenodium/wasabi]] vs the
+libpurple/elim route our [[https://github.com/khaalidrafi/emacs-purple][emacs-purple]] takes for Discord).  The
+verdict, in full:
+
+| | wasabi/wuzapi (whatsmeow) | purple (elim + gowhatsapp) |
+|---|---|---|
+| Protocol engine | whatsmeow — 8k+ stars, weekly commits, the library behind Beeper/mautrix | purple-gowhatsapp IS whatsmeow (Go cgo lib), single maintainer, slower releases |
+| Emacs front-ends | wasabi is young but alive (2026) | elim dead 2017, epurple dead 2021 — you'd resurrect one |
+| Chat history API | =chat.conversations=, =chat.messages= (paged) | none that can render an Org view |
+| Android/Termux | wuzapi is pure Go: one static linux-arm64 binary, no cgo | libpurple + glib + pixbuf shared libs: no packaging path |
+| Process model | JSON-RPC over the daemon's stdio — no ports, Emacs owns it | C daemon + local socket plumbing |
+
+So whatsapp-org speaks to a stock =wuzapi -mode=stdio= — the same
+JSON-RPC-over-stdio choice wasabi made (xenodium's writeup explains
+why stdio beats the daemon's REST+webhook mode for an Emacs-owned
+process) — and depends on nothing else.  The backend never appears in
+Package-Requires (standard section 1); a renamed upstream may degrade
+a preview, never break loading.  Ban-risk caveat, disclosed: WhatsApp
+does not sanction unofficial clients; whatsmeow-based clients see
+occasional mass-logout waves.  Use a number you can afford to lose.
+
+* Install
+
+1. Get the wuzapi daemon (Go, MIT):
+
+   : go install github.com/asternic/wuzapi@latest
+   : # or: brew install asternic/wuzapi/wuzapi
+
+2. This package (single file, no backend dependency):
+
+   : git clone https://github.com/khaalidrafi/whatsapp-org
+   : (add-to-list 'load-path ".../whatsapp-org")
+
+3. Pair once and go:
+
+   : M-x whatsapp-org-start     ; spawns wuzapi, shows the QR to scan
+   : M-x whatsapp-org           ; the chat list
+
+   =(setq whatsapp-org-demo t)= serves fixture chats with no daemon
+   at all, for trying the UI.
+
+* The verbs (ORG-CHAT-STANDARD section 7)
+
+| Verb | List | View |
+|------+-------+------|
+| open | =RET= on a chat | — |
+| refresh | =g= | =g= |
+| jump to first unread | =j= | =j= |
+| next / prev chat | =n= / =p= | — |
+| compose | — | =M-x whatsapp-org-new-draft= |
+| send draft | — | =C-c C-c= on the draft heading |
+| quit | =q= | =q= |
+
+A failed send retags the draft =:draft: → :err:= and re-signals; the
+write path never degrades silently.  Live messages append to an open
+view at point-max; folding and point survive (section 4, rule 6).
+Unread state is a local read-marker file (the lark-org model) because
+the conversations endpoint carries no unread counts.
+
+* Development
+
+: make compile   # byte-compile, warnings are errors
+: make test      # ERT: grammar, drawers, drafts, unread, adapters
+
+The tests stub the one RPC seam — no process, no network, no real
+account, no secrets in any fixture.
+
+* License
+
+GPL-3.0-or-later.
