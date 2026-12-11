@@ -567,7 +567,9 @@ a single tap is RET there).")
 
 (defun whatsapp-org--group-of (chat)
   "The list group CHAT lands in (section 3, rule 1)."
-  (or (cdr (seq-find (lambda (pair)
+  ;; `whatsapp-org-groups' is (GROUP-NAME . MATCH-REGEXP): the NAME
+  ;; is the car; the first matching entry wins.
+  (or (car (seq-find (lambda (pair)
                        (string-match-p (cdr pair) (plist-get chat :name)))
                      whatsapp-org-groups))
       whatsapp-org-fallback-group))
@@ -844,8 +846,11 @@ message id, or nil."
             ":END:\n")
     (dolist (msg messages)
       (let ((lines (whatsapp-org--message-lines msg)))
-        (insert (car lines)
-                (when (equal (plist-get msg :id) unread-id) " :unread:")
+        ;; `insert' takes no nil argument: concat the optional tag
+        ;; onto the heading string first.
+        (insert (concat (car lines)
+                        (when (equal (plist-get msg :id) unread-id)
+                          " :unread:"))
                 "\n")
         (insert "   :PROPERTIES:\n"
                 "   :MSG-ID:  " (plist-get msg :id) "\n"
