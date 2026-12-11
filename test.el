@@ -87,9 +87,9 @@
       ;; incoming text chat
       (should (re-search-forward
                "^\\*\\* Amma\n[a-z0-9]+  v call me tonight$" nil t))
-      ;; outgoing chat uses the up arrow
+      ;; outgoing chat uses the up arrow (two spaces, like every preview)
       (should (re-search-forward
-               "^\\*\\* khalidmacs hq :group:\n[a-z0-9]+ \\^ on it" nil t))
+               "^\\*\\* khalidmacs hq :group:\n[a-z0-9]+  \\^ on it" nil t))
       ;; a media message renders the kind word, never raw markup
       (should (re-search-forward "^\\*\\* Abbu\n[a-z0-9]+  v photo$" nil t)))))
 
@@ -116,9 +116,10 @@ message, inactive timestamps, MSG-ID/AUTHOR drawers."
       (should (re-search-forward "^\\* Amma$" nil t))
       (should (re-search-forward "^:CHAT-ID:  8801@s.whatsapp.net$" nil t))
       (should (re-search-forward "^:KIND:     im$" nil t))
-      ;; message headings: inactive timestamp + author
+      ;; message headings: inactive timestamp + author (the never-opened
+      ;; chat's first incoming message carries the section 5 :unread:)
       (should (re-search-forward
-               "^\\*\\* \\[....-..-.. ... ..:..\\] them$" nil t))
+               "^\\*\\* \\[....-..-.. ... ..:..\\] them :unread:$" nil t))
       (should (re-search-forward
                "^\\*\\* \\[....-..-.. ... ..:..\\] me :out:$" nil t))
       ;; per-message drawers (section 4, rule 4)
@@ -126,19 +127,18 @@ message, inactive timestamps, MSG-ID/AUTHOR drawers."
       (should (re-search-forward "^   :MSG-ID:  m2$" nil t)))))
 
 (ert-deftest whatsapp-org-tests-view-unread-and-marker ()
-  "First sight stamps the read marker, so a re-render carries no
-:unread: tag and the list stops counting the chat."
+  "First sight: the never-opened chat IS unread (the list's no-marker
+rule), the view tags the first incoming message :unread:, and the
+view itself stamps the read marker so the list stops counting."
   (whatsapp-org-tests--with-fresh-list
-    ;; incoming fixture message is 200s old, marker is nil first
     (let ((messages (whatsapp-org--fixture-messages "8801@s.whatsapp.net")))
       (should (equal (whatsapp-org--unread-id "8801@s.whatsapp.net"
                                               messages)
-                     nil)))
+                     "m1")))
     (whatsapp-org--view "8801@s.whatsapp.net" "Amma" 'im)
     (with-current-buffer "*WhatsApp Org: Amma*"
-      ;; first sight stamps the marker, so nothing renders unread
       (goto-char (point-min))
-      (should-not (re-search-forward ":unread:" nil t)))
+      (should (re-search-forward ":unread:" nil t)))
     ;; the marker is now stamped at the newest time: nothing unread
     (should (equal (whatsapp-org--unread
                     (seq-find (lambda (c)

@@ -251,53 +251,59 @@ tests may rebind it.")
                              (assoc-delete-all key whatsapp-org--pending))
                        (funcall (cddr slot) error result)))))))))))
 
+(defun whatsapp-org--unwrap (method res)
+  "Unwrap one wuzapi envelope; signal on a non-zero code.
+wuzapi wraps every answer as {\"code\":N,\"data\":...,
+\"success\":bool} (the REST envelope its stdio bridge reuses); an
+answer without a data key passes through as-is.  Applied to BOTH the
+stub and the live path, so the seam stays honest."
+  (let ((code (cdr (assq 'code res)))
+        (data (cdr (assq 'data res))))
+    (when (and (numberp code) (not (zerop code)))
+      (signal 'whatsapp-org-rpc-error
+              (list (format "%s: wuzapi code %s" method code))))
+    (if (assq 'data res) data res)))
+
 (defun whatsapp-org--rpc (method &optional params)
   "Call METHOD with PARAMS on the daemon; return its result.
 The one seam: `whatsapp-org-rpc-function' (a test stub) wins over the
 live process.  A JSON-RPC error object signals
 `whatsapp-org-rpc-error'; so does a timeout."
-  (if whatsapp-org-rpc-function
-      (funcall whatsapp-org-rpc-function method params)
-    (unless (whatsapp-org--alive-p)
-      (user-error "whatsapp-org: wuzapi is not running (M-x whatsapp-org-start)"))
-    (let* ((id (cl-incf whatsapp-org--rpc-id))
-           (key (number-to-string id))
-           (result nil)
-           (done nil)
-           (callback (lambda (err res)
-                       (setq result (cons err res) done t)))
-           (sent (current-time)))
-      (push (cons key (cons sent callback)) whatsapp-org--pending)
-      (whatsapp-org--send-line
-       `((jsonrpc . "2.0")
-         (id . ,id)
-         (method . ,(whatsapp-org--s method))
-         ,@(when params `((params . ,params)))))
-      (while (not done)
-        (accept-process-output whatsapp-org--process 0.1)
-        (when (> (float-time (time-subtract (current-time) sent))
-                 whatsapp-org-rpc-timeout)
-          (setq whatsapp-org--pending
-                (assoc-delete-all key whatsapp-org--pending))
-          (signal 'whatsapp-org-rpc-error
-                  (list "timeout waiting for" method))))
-      (let ((err (car result))
-            (res (cdr result)))
-        (when err
-          (signal 'whatsapp-org-rpc-error
-                  (list (format "%s: %s" method
-                                (whatsapp-org--s
-                                 (cdr (assq 'message err)))))))
-        ;; wuzapi wraps every answer as {"code":N,"data":...,
-        ;; "success":bool} (the REST envelope its stdio bridge
-        ;; reuses); unwrap it once here and signal on a non-zero
-        ;; code.  An answer without a data key passes through as-is.
-        (let ((code (cdr (assq 'code res)))
-              (data (cdr (assq 'data res))))
-          (when (and (numberp code) (not (zerop code)))
-            (signal 'whatsapp-org-rpc-error
-                    (list (format "%s: wuzapi code %s" method code))))
-          (if (assq 'data res) data res))))))
+  (whatsapp-org--unwrap
+   method
+   (if whatsapp-org-rpc-function
+       (funcall whatsapp-org-rpc-function method params)
+     (unless (whatsapp-org--alive-p)
+       (user-error "whatsapp-org: wuzapi is not running (M-x whatsapp-org-start)"))
+     (let* ((id (cl-incf whatsapp-org--rpc-id))
+            (key (number-to-string id))
+            (result nil)
+            (done nil)
+            (callback (lambda (err res)
+                        (setq result (cons err res) done t)))
+            (sent (current-time)))
+       (push (cons key (cons sent callback)) whatsapp-org--pending)
+       (whatsapp-org--send-line
+        `((jsonrpc . "2.0")
+          (id . ,id)
+          (method . ,(whatsapp-org--s method))
+          ,@(when params `((params . ,params)))))
+       (while (not done)
+         (accept-process-output whatsapp-org--process 0.1)
+         (when (> (float-time (time-subtract (current-time) sent))
+                  whatsapp-org-rpc-timeout)
+           (setq whatsapp-org--pending
+                 (assoc-delete-all key whatsapp-org--pending))
+           (signal 'whatsapp-org-rpc-error
+                   (list "timeout waiting for" method))))
+       (let ((err (car result))
+             (res (cdr result)))
+         (when err
+           (signal 'whatsapp-org-rpc-error
+                   (list (format "%s: %s" method
+                                 (whatsapp-org--s
+                                  (cdr (assq 'message err)))))))
+         res)))))
 
 ;;;; Session
 
@@ -623,12 +629,14 @@ UNREAD is the rendered unread count for its tag pair."
 
 (defun whatsapp-org--unread (chat)
   "CHAT's unread count from the local read markers.
-1 when its newest message is past the marker and not our own, else 0."
+1 when its newest message is incoming and past the marker -- a chat
+never opened (no marker) counts as unread, unlike lark-org's
+first-sight baselining: a fresh install starts at unread."
   (whatsapp-org--read-state-ensure)
   (let ((marker (cdr (assoc (plist-get chat :id)
                             whatsapp-org--read-state))))
-    (if (and marker
-             (> (plist-get chat :last-time) marker)
+    (if (and (or (not marker)
+                 (> (plist-get chat :last-time) marker))
              (not (plist-get chat :out)))
         1 0)))
 
@@ -636,29 +644,35 @@ UNREAD is the rendered unread count for its tag pair."
   "Erase and redraw the whole chat list (the `g' verb)."
   (let* ((inhibit-read-only t)
          (current (whatsapp-org--chat-at-point))
-         (chats (whatsapp-org--chats))
-         (buckets nil))
+         (chats (whatsapp-org--chats)))
     (erase-buffer)
     (clrhash whatsapp-org--locations)
     (setq whatsapp-org--chats chats)
-    (dolist (chat chats)
-      (let ((group (whatsapp-org--group-of chat)))
-        (setq buckets
-              (cons (cons group
-                          (append (cdr (assoc group buckets))
-                                  (list chat)))
-                    (assoc-delete-all group buckets)))))
-    (pcase-dolist (`(,group . ,members) (reverse buckets))
-      (insert "* " group "\n")
-      (dolist (chat members)
-        (let* ((beg (point))
-               (lines (whatsapp-org--chat-lines
-                       chat (whatsapp-org--unread chat))))
-          (insert lines "\n")
-          (put-text-property beg (+ beg (length lines))
-                            'whatsapp-org-chat (plist-get chat :id))
-          (puthash (plist-get chat :id) (cons beg (point))
-                   whatsapp-org--locations))))
+    ;; Group chats under their level-1 headings: FIRST-SEEN group
+    ;; order, one bucket per group.  assoc/remove compare with
+    ;; `equal' -- group names are strings, and eq-tested alist
+    ;; deletions leaked duplicate buckets.
+    (let ((order nil)
+          (buckets nil))
+      (dolist (chat chats)
+        (let ((group (whatsapp-org--group-of chat)))
+          (unless (member group order)
+            (setq order (append order (list group))))
+          (let ((existing (cdr (assoc group buckets))))
+            (setq buckets
+                  (cons (cons group (append existing (list chat)))
+                        (remove (assoc group buckets) buckets))))))
+      (dolist (group order)
+        (insert "* " group "\n")
+        (dolist (chat (cdr (assoc group buckets)))
+          (let* ((beg (point))
+                 (lines (whatsapp-org--chat-lines
+                         chat (whatsapp-org--unread chat))))
+            (insert lines "\n")
+            (put-text-property beg (+ beg (length lines))
+                               'whatsapp-org-chat (plist-get chat :id))
+            (puthash (plist-get chat :id) (cons beg (point))
+                     whatsapp-org--locations)))))
     (goto-char (or (and current
                         (car (gethash (plist-get current :id)
                                       whatsapp-org--locations)))
@@ -766,12 +780,16 @@ UNREAD is the rendered unread count for its tag pair."
       (print whatsapp-org--read-state (current-buffer)))))
 
 (defun whatsapp-org--mark-read (chat-id unix)
-  "Stamp CHAT-ID as seen up to UNIX and persist."
+  "Stamp CHAT-ID as seen up to UNIX and persist.
+No setf/alist-get: CHAT-IDs are strings, and the eq-tested alist
+places would silently shadow; assoc + setcdr keeps ONE entry."
   (whatsapp-org--read-state-ensure)
-  (let ((old (cdr (assoc chat-id whatsapp-org--read-state))))
-    (when (or (not old) (> unix old))
-      (setf (alist-get chat-id whatsapp-org--read-state) unix)
-      (whatsapp-org--read-state-save))))
+  (let ((slot (assoc chat-id whatsapp-org--read-state)))
+    (if slot
+        (when (> unix (cdr slot))
+          (setcdr slot unix))
+      (push (cons chat-id unix) whatsapp-org--read-state)))
+  (whatsapp-org--read-state-save))
 
 ;;;; The chat view (standard section 4)
 
@@ -879,16 +897,18 @@ message id, or nil."
       (whatsapp-org--mark-read chat-id newest))))
 
 (defun whatsapp-org--unread-id (chat-id messages)
-  "The MSG-ID of the first message past CHAT-ID's read marker."
+  "The MSG-ID of the first message past CHAT-ID's read marker.
+No marker yet (never opened): the first INCOMING message is the
+unread one, matching the list's no-marker unread rule."
   (whatsapp-org--read-state-ensure)
   (let ((marker (cdr (assoc chat-id whatsapp-org--read-state))))
-    (when marker
-      (plist-get
-       (seq-find (lambda (msg)
-                   (and (> (plist-get msg :time) marker)
-                        (not (plist-get msg :out))))
-                 messages)
-       :id))))
+    (plist-get
+     (seq-find (lambda (msg)
+                 (and (not (plist-get msg :out))
+                      (or (not marker)
+                          (> (plist-get msg :time) marker))))
+               messages)
+     :id)))
 
 ;;;###autoload
 (defun whatsapp-org-view-refresh ()
